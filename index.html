@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Twitch Giveaway</title>
+  <script src="https://cdn.jsdelivr.net/npm/tmi.js@1.8.5/build/tmi.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: transparent;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .container {
+      background: rgba(0,0,0,0.75);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      color: white;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .title {
+      font-size: 24px;
+      font-weight: bold;
+      color: #a970ff;
+    }
+
+    .status {
+      font-size: 16px;
+      color: #ccc;
+    }
+
+    .count {
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    .winner {
+      font-size: 22px;
+      font-weight: bold;
+      color: #ffcc00;
+      min-height: 36px;
+      transition: color 0.1s;
+    }
+
+    .winner.shuffling {
+      color: #ffffff;
+      font-size: 20px;
+    }
+
+    .winner.final {
+      color: #ffcc00;
+      font-size: 26px;
+      animation: pop 0.4s ease;
+    }
+
+    @keyframes pop {
+      0% { transform: scale(0.8); opacity: 0.5; }
+      60% { transform: scale(1.2); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="title">🎉 Giveaway</div>
+    <div class="status" id="status">Waiting to start...</div>
+    <div class="count" id="count">0 entries</div>
+    <div class="winner" id="winner"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const channel = params.get('channel') || '';
+
+    let client = null;
+    let entries = new Set();
+    let running = false;
+
+    function updateCount() {
+      document.getElementById('count').textContent = entries.size + ' entr' + (entries.size === 1 ? 'y' : 'ies');
+    }
+
+    function startGiveaway() {
+      entries.clear();
+      updateCount();
+      document.getElementById('winner').textContent = '';
+      document.getElementById('winner').className = 'winner';
+      document.getElementById('status').textContent = 'Type !enter to join!';
+      running = true;
+
+      client = new tmi.Client({ channels: [channel] });
+      client.connect();
+
+      client.on('message', (ch, tags, message) => {
+        if (message.trim().toLowerCase() === '!enter' && running) {
+          entries.add(tags['display-name'] || tags.username);
+          updateCount();
+        }
+      });
+    }
+
+    function stopGiveaway() {
+      running = false;
+      document.getElementById('status').textContent = 'Entries closed!';
+      if (client) client.disconnect();
+    }
+
+    function pickWinner() {
+      const arr = Array.from(entries);
+      if (arr.length === 0) return;
+
+      const winner = arr[Math.floor(Math.random() * arr.length)];
+      const winnerEl = document.getElementById('winner');
+      const statusEl = document.getElementById('status');
+
+      statusEl.textContent = 'Picking a winner...';
+      winnerEl.className = 'winner shuffling';
+
+      const totalDuration = 3000;
+      const startTime = Date.now();
+
+      function shuffle() {
+        const elapsed = Date.now() - startTime;
+        if (elapsed >= totalDuration) {
+          winnerEl.className = 'winner';
+          void winnerEl.offsetWidth;
+          winnerEl.className = 'winner final';
+          winnerEl.textContent = '🏆 ' + winner;
+          statusEl.textContent = 'We have a winner!';
+          return;
+        }
+        winnerEl.textContent = arr[Math.floor(Math.random() * arr.length)];
+        setTimeout(shuffle, Math.floor(50 + (elapsed / totalDuration) * 350));
+      }
+
+      shuffle();
+    }
+
+    function resetGiveaway() {
+      running = false;
+      entries.clear();
+      updateCount();
+      if (client) client.disconnect();
+      const winnerEl = document.getElementById('winner');
+      winnerEl.textContent = '';
+      winnerEl.className = 'winner';
+      document.getElementById('status').textContent = 'Waiting to start...';
+    }
+
+    // Listen for commands from the Pogly widget
+    window.addEventListener('message', (event) => {
+      const cmd = event.data;
+      if (cmd === 'start') startGiveaway();
+      if (cmd === 'stop') stopGiveaway();
+      if (cmd === 'pick') pickWinner();
+      if (cmd === 'reset') resetGiveaway();
+    });
+  </script>
+</body>
+</html>
